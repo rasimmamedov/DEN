@@ -1,7 +1,10 @@
 import { Pool } from 'pg';
 
+const connectionString = process.env.DATABASE_URL || 'postgresql://rasim@localhost:5432/dinner_app';
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://rasim@localhost:5432/dinner_app',
+  connectionString,
+  ssl: connectionString.includes('supabase') ? { rejectUnauthorized: false } : undefined,
 });
 
 export async function query(text: string, params?: any[]) {

@@ -12,6 +12,12 @@ import {
   Settings,
   LogOut,
   Users,
+  Brain,
+  Wallet,
+  Calculator,
+  MessageSquare,
+  FileText,
+  Building2,
 } from 'lucide-react';
 import { useAuth, canAccessAdmin, canAccessAnalytics, canManageTeam } from '@/lib/auth';
 
@@ -24,6 +30,8 @@ const ROLE_LABELS: Record<string, string> = {
   owner: 'Владелец',
   chef: 'Шеф-повар',
   cook: 'Повар',
+  supplier: 'Поставщик',
+  courier: 'Курьер',
 };
 
 const navItems = [
@@ -33,6 +41,9 @@ const navItems = [
   { label: 'Заказы от клиентов', path: '/orders', icon: ShoppingCart, number: 4 },
   { label: 'Инциденты', path: '/incidents', icon: AlertTriangle, number: 5 },
   { label: 'Аналитика', path: '/analytics', icon: BarChart3, number: 6 },
+  { label: 'Аналитика шефа', path: '/analytics/chef', icon: Calculator, number: 7 },
+  { label: 'AI-прогноз', path: '/analytics/forecast', icon: Brain, number: 8 },
+  { label: 'Сообщения', path: '/messages', icon: MessageSquare, number: 9 },
 ];
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
@@ -64,8 +75,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-1">
         {navItems.map((item) => {
-          // Hide analytics from cook
-          if (item.path === '/analytics' && !canAccessAnalytics(user)) return null;
+          // Hide analytics pages from cook
+          if (
+            (item.path === '/analytics' || item.path === '/analytics/chef' || item.path === '/analytics/forecast') &&
+            !canAccessAnalytics(user)
+          ) return null;
           const isActive =
             pathname === item.path || (pathname === '/' && item.path === '/onboarding');
           const Icon = item.icon;
@@ -119,21 +133,83 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             </Link>
           )}
           {canAccessAdmin(user) && (
-            <Link
-              href="/admin"
-              onClick={onClose}
-              className={`
-                flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all
-                ${
-                  pathname === '/admin'
-                    ? 'bg-gray-900 text-white'
-                    : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'
-                }
-              `}
-            >
-              <Settings className="w-5 h-5" />
-              <span>Admin</span>
-            </Link>
+            <>
+              <Link
+                href="/admin/suppliers"
+                onClick={onClose}
+                className={`
+                  flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all
+                  ${
+                    pathname === '/admin/suppliers'
+                      ? 'bg-blue-500 text-white shadow-sm'
+                      : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'
+                  }
+                `}
+              >
+                <Building2 className="w-5 h-5" />
+                <span>Поставщики</span>
+              </Link>
+              <Link
+                href="/admin/reports"
+                onClick={onClose}
+                className={`
+                  flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all
+                  ${
+                    pathname === '/admin/reports'
+                      ? 'bg-blue-500 text-white shadow-sm'
+                      : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'
+                  }
+                `}
+              >
+                <FileText className="w-5 h-5" />
+                <span>Отчёты</span>
+              </Link>
+              <Link
+                href="/admin/procurement"
+                onClick={onClose}
+                className={`
+                  flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all
+                  ${
+                    pathname === '/admin/procurement'
+                      ? 'bg-blue-500 text-white shadow-sm'
+                      : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'
+                  }
+                `}
+              >
+                <ShoppingCart className="w-5 h-5" />
+                <span>Прогноз закупок</span>
+              </Link>
+              <Link
+                href="/admin/balance"
+                onClick={onClose}
+                className={`
+                  flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all
+                  ${
+                    pathname === '/admin/balance'
+                      ? 'bg-blue-500 text-white shadow-sm'
+                      : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'
+                  }
+                `}
+              >
+                <Wallet className="w-5 h-5" />
+                <span>Баланс</span>
+              </Link>
+              <Link
+                href="/admin"
+                onClick={onClose}
+                className={`
+                  flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all
+                  ${
+                    pathname === '/admin'
+                      ? 'bg-gray-900 text-white'
+                      : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'
+                  }
+                `}
+              >
+                <Settings className="w-5 h-5" />
+                <span>Admin</span>
+              </Link>
+            </>
           )}
         </div>
 

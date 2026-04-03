@@ -21,7 +21,7 @@ const ToastContext = createContext<ToastContextType>({ addToast: () => {} });
 export const useToast = () => useContext(ToastContext);
 
 const AUTH_PATHS = ['/login', '/register', '/join'];
-const STANDALONE_PREFIXES = ['/super-admin', '/join/'];
+const STANDALONE_PREFIXES = ['/super-admin', '/join/', '/supplier', '/courier'];
 
 function AppShell({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -35,7 +35,7 @@ function AppShell({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4000);
   }, []);
 
-  const isAuthPage = AUTH_PATHS.includes(pathname);
+  const isAuthPage = AUTH_PATHS.includes(pathname) || pathname.startsWith('/register/');
   const isStandalone = STANDALONE_PREFIXES.some(p => pathname.startsWith(p));
 
   // Standalone pages (super-admin, invite join) — no sidebar, no auth check

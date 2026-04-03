@@ -11,7 +11,7 @@ interface User {
   id: number;
   name: string;
   email: string;
-  role: 'owner' | 'cook' | 'chef';
+  role: 'owner' | 'cook' | 'chef' | 'supplier' | 'courier';
   kitchen_id: number | null;
   kitchen_name: string | null;
   onboarding_completed: boolean;
@@ -53,6 +53,14 @@ export function canManageInventory(user: User | null): boolean {
   return !!user && (user.role === 'owner' || user.role === 'chef');
 }
 
+export function isSupplier(user: User | null): boolean {
+  return !!user && user.role === 'supplier';
+}
+
+export function isCourier(user: User | null): boolean {
+  return !!user && user.role === 'courier';
+}
+
 interface AuthContextType {
   user: User | null;
   loading: boolean;
@@ -76,8 +84,8 @@ const AuthContext = createContext<AuthContextType>({
 export const useAuth = () => useContext(AuthContext);
 
 const PUBLIC_PATHS = ['/login', '/register', '/join'];
-const PUBLIC_PATH_PREFIXES = ['/join/'];
-const STANDALONE_PREFIXES = ['/super-admin', '/join/'];
+const PUBLIC_PATH_PREFIXES = ['/join/', '/register/'];
+const STANDALONE_PREFIXES = ['/super-admin', '/join/', '/supplier', '/courier'];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -139,7 +147,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: data.error || 'Ошибка входа' };
       }
       setUser(data.user);
-      if (!data.user.onboarding_completed) {
+      if (data.user.role === 'supplier') {
+        router.push('/supplier');
+      } else if (data.user.role === 'courier') {
+        router.push('/courier');
+      } else if (!data.user.onboarding_completed) {
         router.push('/onboarding');
       } else {
         router.push('/recipes');
