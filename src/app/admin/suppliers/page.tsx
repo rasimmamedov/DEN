@@ -101,11 +101,11 @@ function StarRating({ rating, size = 'sm' }: { rating: number; size?: 'sm' | 'lg
       {[1, 2, 3, 4, 5].map((n) => (
         <Star
           key={n}
-          className={`${cls} ${n <= Math.round(rating) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'}`}
+          className={`${cls} ${n <= Math.round(rating ?? 0) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'}`}
         />
       ))}
       <span className={`font-semibold text-gray-900 ${size === 'lg' ? 'text-lg ml-1' : 'text-xs ml-0.5'}`}>
-        {rating.toFixed(1)}
+        {(rating ?? 0).toFixed(1)}
       </span>
     </div>
   );
