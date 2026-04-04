@@ -88,11 +88,98 @@ export async function GET(req: NextRequest) {
 
     const average_margin = parseFloat(parseFloat(marginResult?.avg_margin ?? '0').toFixed(1));
 
+    // --- Новые поля аналитики ---
+
+    // 1) waste_stats — статистика инцидентов типа "waste" (списания/потери)
+    // incidents не имеет поля amount, адаптируем: считаем кол-во инцидентов по title
+    const waste_stats = await queryRows(
+      `SELECT
+         title as name,
+         COUNT(*)::int as total_wasted,
+         severity
+       FROM incidents
+       WHERE kitchen_id = $1
+         AND type = 'waste'
+       GROUP BY title, severity
+       ORDER BY total_wasted DESC
+       LIMIT 10`,
+      [user.kitchen_id]
+    );
+
+    // 2) inventory_alerts — продукты с низким остатком (amount <= min_stock)
+    const inventory_alerts = await queryRows(
+      `SELECT
+         name,
+         amount,
+         unit,
+         min_stock
+       FROM inventory
+       WHERE kitchen_id = $1
+         AND min_stock > 0
+         AND amount <= min_stock
+       ORDER BY (amount / NULLIF(min_stock, 0)) ASC
+       LIMIT 10`,
+      [user.kitchen_id]
+    );
+
+    // 3) recipe_suggestions — рецепты с маржой < 20% (можно улучшить)
+    const recipe_suggestions = await queryRows(
+      `SELECT
+         name,
+         cost,
+         price,
+         margin
+       FROM recipes
+       WHERE kitchen_id = $1
+         AND margin IS NOT NULL
+         AND margin < 20
+       ORDER BY margin ASC`,
+      [user.kitchen_id]
+    );
+
+    // 4) daily_orders_trend — заказы по дням за последние 14 дней
+    const daily_orders_trend = await queryRows(
+      `SELECT
+         DATE(created_at) as date,
+         COUNT(*)::int as orders,
+         COALESCE(SUM(total), 0)::int as revenue
+       FROM orders
+       WHERE kitchen_id = $1
+         AND created_at >= NOW() - INTERVAL '14 days'
+       GROUP BY DATE(created_at)
+       ORDER BY date`,
+      [user.kitchen_id]
+    );
+
+    // 5) category_breakdown — выручка по категориям блюд
+    const category_breakdown = await queryRows(
+      `SELECT
+         COALESCE(r.category, 'Без категории') as category,
+         COUNT(*)::int as count,
+         SUM(
+           (item->>'price')::int * COALESCE((item->>'quantity')::int, 1)
+         )::int as revenue
+       FROM orders o
+       CROSS JOIN LATERAL jsonb_array_elements(o.items) as item
+       LEFT JOIN recipes r
+         ON r.name = item->>'name'
+         AND r.kitchen_id = o.kitchen_id
+       WHERE o.kitchen_id = $1
+       GROUP BY r.category
+       ORDER BY revenue DESC`,
+      [user.kitchen_id]
+    );
+
     return NextResponse.json({
       average_margin,
       top_dishes,
       cost_dishes,
       margin_distribution,
+      waste_stats,
+      inventory_alerts,
+      recipe_suggestions,
+      daily_orders_trend,
+      category_breakdown,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

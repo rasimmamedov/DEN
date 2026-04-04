@@ -15,6 +15,11 @@ import {
   MessageSquare,
   Trash2,
   Building2,
+  Pencil,
+  Zap,
+  Shield,
+  Check,
+  ShoppingCart,
 } from 'lucide-react';
 import { useAuth, canAccessAdmin } from '@/lib/auth';
 
@@ -43,10 +48,13 @@ interface Review {
 
 interface OrderHistoryItem {
   id: number;
-  date: string;
+  supplier: string;
   items: string;
-  total: number;
-  status: string;
+  delivery_date: string;
+  delivery_status: string;
+  timing_status: string;
+  route: string;
+  created_at: string;
 }
 
 interface SupplierDetail {
@@ -67,6 +75,30 @@ interface OrderLineItem {
   name: string;
   amount: string;
   unit: string;
+}
+
+interface SupplierProduct {
+  id: number;
+  name: string;
+  category: string;
+  price: number;
+  unit: string;
+  image_url: string | null;
+  in_stock: boolean;
+  min_order: number;
+  description: string;
+}
+
+interface AiBadge {
+  icon: string;
+  text: string;
+  color: string;
+}
+
+interface AiRecommendation {
+  score: number;
+  summary: string;
+  badges: AiBadge[];
 }
 
 /* ───── Constants ───── */
@@ -93,6 +125,26 @@ const AVATAR_COLORS = [
 function getAvatarColor(id: number) {
   return AVATAR_COLORS[id % AVATAR_COLORS.length];
 }
+
+const AI_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  star: Star,
+  zap: Zap,
+  truck: Truck,
+  shield: Shield,
+  check: Check,
+  message: MessageSquare,
+  package: Package,
+};
+
+const AI_COLOR_MAP: Record<string, { bg: string; text: string }> = {
+  amber: { bg: 'bg-amber-50', text: 'text-amber-700' },
+  green: { bg: 'bg-green-50', text: 'text-green-700' },
+  blue: { bg: 'bg-blue-50', text: 'text-blue-700' },
+  indigo: { bg: 'bg-indigo-50', text: 'text-indigo-700' },
+  teal: { bg: 'bg-teal-50', text: 'text-teal-700' },
+  purple: { bg: 'bg-purple-50', text: 'text-purple-700' },
+  cyan: { bg: 'bg-cyan-50', text: 'text-cyan-700' },
+};
 
 function StarRating({ rating, size = 'sm' }: { rating: number; size?: 'sm' | 'lg' }) {
   const cls = size === 'lg' ? 'w-5 h-5' : 'w-3.5 h-3.5';
@@ -129,11 +181,30 @@ export default function SuppliersCatalogPage() {
   /* Detail modal state */
   const [detail, setDetail] = useState<SupplierDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'reviews' | 'history' | 'order'>('reviews');
+  const [activeTab, setActiveTab] = useState<'products' | 'reviews' | 'history' | 'order'>('products');
+
+  /* Editing state */
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState({ name: '', city: '', categories: '', delivery_days: '' });
+  const [editSaving, setEditSaving] = useState(false);
+
+  /* AI recommendation state */
+  const [aiRec, setAiRec] = useState<AiRecommendation | null>(null);
+  const [aiRecLoading, setAiRecLoading] = useState(false);
+
+  /* Products tab state */
+  const [products, setProducts] = useState<SupplierProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productCategories, setProductCategories] = useState<string[]>([]);
+  const [prodSearch, setProdSearch] = useState('');
+  const [prodCategory, setProdCategory] = useState('');
+  const [prodInStock, setProdInStock] = useState(false);
+  const [prodSort, setProdSort] = useState('');
 
   /* New order form state */
   const [orderItems, setOrderItems] = useState<OrderLineItem[]>([{ name: '', amount: '', unit: 'кг' }]);
   const [orderDate, setOrderDate] = useState('');
+  const [orderTime, setOrderTime] = useState('');
   const [orderComment, setOrderComment] = useState('');
   const [orderSubmitting, setOrderSubmitting] = useState(false);
 
@@ -187,9 +258,18 @@ export default function SuppliersCatalogPage() {
   const openDetail = async (supplier: Supplier) => {
     setDetail(null);
     setDetailLoading(true);
-    setActiveTab('reviews');
+    setActiveTab('products');
+    setIsEditing(false);
+    setAiRec(null);
+    setProducts([]);
+    setProductCategories([]);
+    setProdSearch('');
+    setProdCategory('');
+    setProdInStock(false);
+    setProdSort('');
     setOrderItems([{ name: '', amount: '', unit: 'кг' }]);
     setOrderDate('');
+    setOrderTime('');
     setOrderComment('');
     try {
       const res = await fetch(`/api/suppliers/${supplier.id}`);
@@ -223,6 +303,120 @@ export default function SuppliersCatalogPage() {
     } finally {
       setDetailLoading(false);
     }
+
+    // Fetch AI recommendation
+    setAiRecLoading(true);
+    try {
+      const aiRes = await fetch(`/api/suppliers/${supplier.id}/ai-recommendation`);
+      if (aiRes.ok) {
+        const aiJson = await aiRes.json();
+        setAiRec(aiJson.data || aiJson);
+      }
+    } catch {
+      // AI recommendation is optional
+    } finally {
+      setAiRecLoading(false);
+    }
+  };
+
+  /* ── Edit supplier ── */
+  const startEditing = () => {
+    if (!detail) return;
+    const d = (detail as any).supplier ? (detail as any).supplier : detail;
+    setEditForm({
+      name: d.company_name || d.name || '',
+      city: d.city || '',
+      categories: (d.categories || []).join(', '),
+      delivery_days: String(d.delivery_days ?? ''),
+    });
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setIsEditing(false);
+  };
+
+  const saveEditing = async () => {
+    if (!detail) return;
+    setEditSaving(true);
+    try {
+      const res = await fetch(`/api/suppliers/${detail.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editForm.name,
+          city: editForm.city,
+          categories: editForm.categories.split(',').map((c) => c.trim()).filter(Boolean),
+          delivery_days: Number(editForm.delivery_days) || 0,
+        }),
+      });
+      if (res.ok) {
+        showToast('Поставщик обновлён', 'success');
+        setIsEditing(false);
+        // Обновляем detail
+        const json = await res.json();
+        const updated = json.data || json.supplier || json;
+        setDetail((prev) => prev ? { ...prev, ...updated } : prev);
+        // Перезагрузить список
+        fetchSuppliers();
+      } else {
+        const err = await res.json().catch(() => ({ error: 'Ошибка сервера' }));
+        showToast(err.error || 'Ошибка при сохранении', 'error');
+      }
+    } catch {
+      showToast('Ошибка сети', 'error');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  /* ── Fetch products ── */
+  const fetchProducts = useCallback(async (supplierId: number) => {
+    setProductsLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (prodSearch) params.set('search', prodSearch);
+      if (prodCategory) params.set('category', prodCategory);
+      if (prodInStock) params.set('in_stock', 'true');
+      if (prodSort) params.set('sort', prodSort);
+      const q = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`/api/suppliers/${supplierId}/products${q}`);
+      if (res.ok) {
+        const json = await res.json();
+        const d = json.data || json;
+        const list = d.products || d || [];
+        setProducts(Array.isArray(list) ? list : []);
+        const cats = d.categories || json.categories;
+        if (cats && Array.isArray(cats)) {
+          setProductCategories(cats);
+        }
+      } else {
+        setProducts([]);
+      }
+    } catch {
+      setProducts([]);
+    } finally {
+      setProductsLoading(false);
+    }
+  }, [prodSearch, prodCategory, prodInStock, prodSort]);
+
+  // Refetch products when filters change or tab opens
+  useEffect(() => {
+    if (detail && activeTab === 'products') {
+      const t = setTimeout(() => fetchProducts(detail.id), 200);
+      return () => clearTimeout(t);
+    }
+  }, [detail, activeTab, fetchProducts]);
+
+  const addProductToOrder = (product: SupplierProduct) => {
+    setOrderItems((prev) => {
+      const existing = prev.find((i) => i.name === product.name);
+      if (existing) return prev;
+      const items = prev.filter((i) => i.name || i.amount);
+      return [...items, { name: product.name, amount: String(product.min_order || 1), unit: product.unit || 'кг' }];
+    });
+    setActiveTab('order');
+    showToast(`«${product.name}» добавлен в заказ`, 'success');
   };
 
   /* ── Order form helpers ── */
@@ -257,6 +451,7 @@ export default function SuppliersCatalogPage() {
         body: JSON.stringify({
           items: validItems,
           delivery_date: orderDate,
+          delivery_time: orderTime,
           comment: orderComment,
         }),
       });
@@ -264,6 +459,7 @@ export default function SuppliersCatalogPage() {
         showToast('Заказ успешно оформлен', 'success');
         setOrderItems([{ name: '', amount: '', unit: 'кг' }]);
         setOrderDate('');
+        setOrderTime('');
         setOrderComment('');
         setActiveTab('history');
         // Refresh detail
@@ -287,7 +483,7 @@ export default function SuppliersCatalogPage() {
     setSort('rating');
   };
 
-  const formatAmount = (v: number) => v.toLocaleString('ru-RU');
+  const formatAmount = (v: number) => (v ?? 0).toLocaleString('ru-RU');
   const formatDate = (d: string) => {
     if (!d) return '—';
     return new Date(d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -464,7 +660,7 @@ export default function SuppliersCatalogPage() {
       {(detail || detailLoading) && (
         <div
           className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4"
-          onClick={() => { setDetail(null); setDetailLoading(false); }}
+          onClick={() => { setDetail(null); setDetailLoading(false); setIsEditing(false); }}
         >
           <div
             className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col"
@@ -477,7 +673,8 @@ export default function SuppliersCatalogPage() {
             ) : detail ? (
               (() => {
                 // Гарантируем что поля есть (API может вернуть вложенный supplier)
-                const d = detail.supplier ? { ...detail.supplier, reviews: detail.reviews, order_history: detail.orderHistory || detail.order_history, stats: detail.stats } : detail;
+                const raw = detail as any;
+                const d = raw.supplier ? { ...raw.supplier, reviews: raw.reviews, order_history: raw.orderHistory || raw.order_history, stats: raw.stats } : raw;
                 const dName = d.company_name || d.name || '—';
                 const dCity = d.city || '—';
                 const dCategories = d.categories || [];
@@ -492,31 +689,101 @@ export default function SuppliersCatalogPage() {
                   <div className="flex items-start justify-between">
                     <div className="flex items-start gap-3">
                       <div className={`w-12 h-12 ${getAvatarColor(detail.id)} rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0`}>
-                        {dName.charAt(0).toUpperCase()}
+                        {(isEditing ? editForm.name : dName).charAt(0).toUpperCase()}
                       </div>
                       <div>
-                        <h2 className="text-xl font-bold text-gray-900">{dName}</h2>
-                        <div className="flex items-center gap-2 mt-1">
-                          <div className="flex items-center gap-1 text-sm text-gray-500">
-                            <MapPin className="w-3.5 h-3.5" />
-                            {dCity}
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <input
+                              type="text"
+                              value={editForm.name}
+                              onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+                              placeholder="Название"
+                              className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-base font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
+                            <div className="flex items-center gap-2">
+                              <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                              <input
+                                type="text"
+                                value={editForm.city}
+                                onChange={(e) => setEditForm((f) => ({ ...f, city: e.target.value }))}
+                                placeholder="Город"
+                                className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              />
+                            </div>
+                            <input
+                              type="text"
+                              value={editForm.categories}
+                              onChange={(e) => setEditForm((f) => ({ ...f, categories: e.target.value }))}
+                              placeholder="Категории через запятую"
+                              className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
+                            <div className="flex items-center gap-2">
+                              <Truck className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                              <input
+                                type="number"
+                                value={editForm.delivery_days}
+                                onChange={(e) => setEditForm((f) => ({ ...f, delivery_days: e.target.value }))}
+                                placeholder="Дней доставки"
+                                min="0"
+                                className="w-32 px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              />
+                              <span className="text-sm text-gray-500">дн.</span>
+                            </div>
                           </div>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {dCategories.map((cat: string) => (
-                            <span key={cat} className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-[11px] font-medium">
-                              {cat}
-                            </span>
-                          ))}
-                        </div>
+                        ) : (
+                          <>
+                            <h2 className="text-xl font-bold text-gray-900">{dName}</h2>
+                            <div className="flex items-center gap-2 mt-1">
+                              <div className="flex items-center gap-1 text-sm text-gray-500">
+                                <MapPin className="w-3.5 h-3.5" />
+                                {dCity}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {dCategories.map((cat: string) => (
+                                <span key={cat} className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-[11px] font-medium">
+                                  {cat}
+                                </span>
+                              ))}
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>
-                    <button
-                      onClick={() => setDetail(null)}
-                      className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
-                    >
-                      <X className="w-5 h-5 text-gray-400" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isEditing ? (
+                        <>
+                          <button
+                            onClick={saveEditing}
+                            disabled={editSaving}
+                            className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 disabled:bg-blue-300 transition-colors"
+                          >
+                            {editSaving ? 'Сохранение...' : 'Сохранить'}
+                          </button>
+                          <button
+                            onClick={cancelEditing}
+                            className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs font-medium hover:bg-gray-200 transition-colors"
+                          >
+                            Отмена
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          onClick={startEditing}
+                          className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
+                          title="Редактировать"
+                        >
+                          <Pencil className="w-4.5 h-4.5 text-gray-400" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => { setDetail(null); setIsEditing(false); }}
+                        className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
+                      >
+                        <X className="w-5 h-5 text-gray-400" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Stat cards */}
@@ -536,15 +803,78 @@ export default function SuppliersCatalogPage() {
                       <p className="text-xl font-bold text-gray-900 mt-1">{dDeliveryDays} дн.</p>
                     </div>
                   </div>
+
+                  {/* AI Recommendation block */}
+                  {aiRecLoading ? (
+                    <div className="mt-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-4 border border-indigo-100">
+                      <div className="flex items-center gap-2">
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-indigo-600"></div>
+                        <span className="text-sm text-indigo-600 font-medium">Загрузка AI-рекомендации...</span>
+                      </div>
+                    </div>
+                  ) : aiRec ? (
+                    <div className="mt-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-4 border border-indigo-100">
+                      <div className="flex items-center justify-between mb-3">
+                        <h3 className="text-sm font-bold text-indigo-900 flex items-center gap-1.5">
+                          <Zap className="w-4 h-4 text-indigo-600" />
+                          AI-рекомендация
+                        </h3>
+                        {/* Score badge */}
+                        <div className="flex items-center gap-2">
+                          <div className="relative w-10 h-10">
+                            <svg className="w-10 h-10 -rotate-90" viewBox="0 0 36 36">
+                              <circle cx="18" cy="18" r="15" fill="none" stroke="#e0e7ff" strokeWidth="3" />
+                              <circle
+                                cx="18" cy="18" r="15" fill="none"
+                                stroke={aiRec.score >= 70 ? '#22c55e' : aiRec.score >= 40 ? '#f59e0b' : '#ef4444'}
+                                strokeWidth="3"
+                                strokeDasharray={`${(aiRec.score / 100) * 94.2} 94.2`}
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                            <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-gray-900">
+                              {aiRec.score}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Badges */}
+                      {aiRec.badges && aiRec.badges.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mb-3">
+                          {aiRec.badges.map((badge, idx) => {
+                            const IconComp = AI_ICON_MAP[badge.icon] || Star;
+                            const colorKey = badge.color || 'blue';
+                            const colors = AI_COLOR_MAP[colorKey] || AI_COLOR_MAP.blue;
+                            return (
+                              <span
+                                key={idx}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${colors.bg} ${colors.text}`}
+                              >
+                                <IconComp className="w-3 h-3" />
+                                {badge.text}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Summary */}
+                      {aiRec.summary && (
+                        <p className="text-sm text-indigo-800 italic">{aiRec.summary}</p>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* Tabs */}
                 <div className="flex border-b border-gray-200 shrink-0">
                   {([
-                    { key: 'reviews', label: 'Отзывы' },
-                    { key: 'history', label: 'История заказов' },
-                    { key: 'order', label: 'Новый заказ' },
-                  ] as const).map((tab) => (
+                    { key: 'products' as const, label: 'Товары' },
+                    { key: 'reviews' as const, label: 'Отзывы' },
+                    { key: 'history' as const, label: 'История заказов' },
+                    { key: 'order' as const, label: 'Новый заказ' },
+                  ]).map((tab) => (
                     <button
                       key={tab.key}
                       onClick={() => setActiveTab(tab.key)}
@@ -561,6 +891,122 @@ export default function SuppliersCatalogPage() {
 
                 {/* Tab content — scrollable */}
                 <div className="flex-1 overflow-y-auto p-6">
+                  {/* ── Products tab ── */}
+                  {activeTab === 'products' && (
+                    <div>
+                      {/* Filters row */}
+                      <div className="flex flex-wrap items-center gap-2 mb-4">
+                        <div className="relative flex-1 min-w-[160px]">
+                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                          <input
+                            type="text"
+                            value={prodSearch}
+                            onChange={(e) => setProdSearch(e.target.value)}
+                            placeholder="Поиск товара..."
+                            className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          />
+                        </div>
+                        <select
+                          value={prodCategory}
+                          onChange={(e) => setProdCategory(e.target.value)}
+                          className="px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">Все категории</option>
+                          {productCategories.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <label className="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={prodInStock}
+                            onChange={(e) => setProdInStock(e.target.checked)}
+                            className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          В наличии
+                        </label>
+                        <select
+                          value={prodSort}
+                          onChange={(e) => setProdSort(e.target.value)}
+                          className="px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">Сортировка</option>
+                          <option value="price_asc">По цене ↑</option>
+                          <option value="price_desc">По цене ↓</option>
+                          <option value="name">По названию</option>
+                        </select>
+                      </div>
+
+                      {/* Products grid */}
+                      {productsLoading ? (
+                        <div className="flex items-center justify-center py-12">
+                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                        </div>
+                      ) : products.length === 0 ? (
+                        <div className="text-center py-12">
+                          <Package className="w-12 h-12 text-gray-200 mx-auto mb-3" />
+                          <p className="text-gray-400 text-sm">Каталог товаров пуст</p>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-3">
+                          {products.map((p) => (
+                            <div key={p.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow">
+                              {/* Image */}
+                              {p.image_url ? (
+                                <img
+                                  src={p.image_url}
+                                  alt={p.name}
+                                  className="w-full h-[140px] object-cover rounded-t-xl"
+                                />
+                              ) : (
+                                <div className="w-full h-[140px] bg-gray-100 rounded-t-xl flex items-center justify-center">
+                                  <Package className="w-10 h-10 text-gray-300" />
+                                </div>
+                              )}
+
+                              {/* Content */}
+                              <div className="p-3">
+                                <p className="text-sm font-bold text-gray-900 truncate">{p.name}</p>
+
+                                {p.category && (
+                                  <span className="inline-block mt-1 px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-[11px] font-medium">
+                                    {p.category}
+                                  </span>
+                                )}
+
+                                <p className="text-lg font-bold text-green-600 mt-2">
+                                  {(p.price ?? 0).toLocaleString('ru-RU')} ₸/{p.unit || 'кг'}
+                                </p>
+
+                                {p.min_order != null && (
+                                  <p className="text-xs text-gray-400 mt-0.5">от {p.min_order} {p.unit || 'кг'}</p>
+                                )}
+
+                                <div className="flex items-center justify-between mt-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className={`w-2 h-2 rounded-full ${p.in_stock ? 'bg-green-500' : 'bg-red-400'}`} />
+                                    <span className={`text-xs ${p.in_stock ? 'text-green-600' : 'text-red-500'}`}>
+                                      {p.in_stock ? 'В наличии' : 'Нет в наличии'}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <button
+                                  onClick={() => addProductToOrder(p)}
+                                  disabled={!p.in_stock}
+                                  className="w-full mt-2.5 flex items-center justify-center gap-1.5 py-2 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 disabled:bg-gray-200 disabled:text-gray-400 transition-colors"
+                                >
+                                  <ShoppingCart className="w-3.5 h-3.5" />
+                                  Добавить в заказ
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* ── Reviews tab ── */}
                   {activeTab === 'reviews' && (
                     <div className="space-y-4">
@@ -599,26 +1045,31 @@ export default function SuppliersCatalogPage() {
                           <table className="w-full text-sm">
                             <thead>
                               <tr className="bg-gray-50 border-b border-gray-200">
-                                <th className="text-left px-3 py-2 font-semibold text-gray-600">Дата</th>
+                                <th className="text-left px-3 py-2 font-semibold text-gray-600">Доставка</th>
                                 <th className="text-left px-3 py-2 font-semibold text-gray-600">Товары</th>
-                                <th className="text-right px-3 py-2 font-semibold text-gray-600">Сумма</th>
+                                <th className="text-left px-3 py-2 font-semibold text-gray-600">Дата создания</th>
                                 <th className="text-center px-3 py-2 font-semibold text-gray-600">Статус</th>
                               </tr>
                             </thead>
                             <tbody>
                               {dOrderHistory.map((o: any) => (
                                 <tr key={o.id} className="border-b border-gray-100">
-                                  <td className="px-3 py-2.5 text-gray-700">{formatDate(o.date)}</td>
+                                  <td className="px-3 py-2.5 text-gray-700">{formatDate(o.delivery_date || o.created_at)}</td>
                                   <td className="px-3 py-2.5 text-gray-700 max-w-[200px] truncate">{o.items}</td>
-                                  <td className="px-3 py-2.5 text-right font-semibold text-gray-900">{formatAmount(o.total)} ₸</td>
+                                  <td className="px-3 py-2.5 text-gray-500">{formatDate(o.created_at)}</td>
                                   <td className="px-3 py-2.5 text-center">
                                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                                      o.status === 'Доставлен' ? 'bg-green-100 text-green-700' :
-                                      o.status === 'В пути' ? 'bg-purple-100 text-purple-700' :
-                                      o.status === 'Подтверждён' ? 'bg-blue-100 text-blue-700' :
+                                      o.delivery_status === 'delivered' ? 'bg-green-100 text-green-700' :
+                                      o.delivery_status === 'in_transit' ? 'bg-purple-100 text-purple-700' :
+                                      o.delivery_status === 'confirmed' ? 'bg-blue-100 text-blue-700' :
+                                      o.delivery_status === 'pending' ? 'bg-amber-100 text-amber-700' :
                                       'bg-gray-100 text-gray-600'
                                     }`}>
-                                      {o.status}
+                                      {o.delivery_status === 'delivered' ? 'Доставлен' :
+                                       o.delivery_status === 'in_transit' ? 'В пути' :
+                                       o.delivery_status === 'confirmed' ? 'Подтверждён' :
+                                       o.delivery_status === 'pending' ? 'Ожидает' :
+                                       o.delivery_status || '—'}
                                     </span>
                                   </td>
                                 </tr>
@@ -686,15 +1137,23 @@ export default function SuppliersCatalogPage() {
                         </div>
                       </div>
 
-                      {/* Delivery date */}
+                      {/* Delivery date + time */}
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Дата доставки</label>
-                        <input
-                          type="date"
-                          value={orderDate}
-                          onChange={(e) => setOrderDate(e.target.value)}
-                          className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
+                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Дата и время доставки</label>
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="date"
+                            value={orderDate}
+                            onChange={(e) => setOrderDate(e.target.value)}
+                            className="flex-1 px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          />
+                          <input
+                            type="time"
+                            value={orderTime}
+                            onChange={(e) => setOrderTime(e.target.value)}
+                            className="w-36 px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          />
+                        </div>
                       </div>
 
                       {/* Comment */}
