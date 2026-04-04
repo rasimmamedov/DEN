@@ -122,6 +122,9 @@ ALTER TABLE supplier_orders
 ALTER TABLE incidents
   ADD COLUMN IF NOT EXISTS kitchen_id INT REFERENCES kitchen(id);
 
+ALTER TABLE analytics_data
+  ADD COLUMN IF NOT EXISTS kitchen_id INT REFERENCES kitchen(id);
+
 -- ─── 9. Поля доставки в таблице orders ──────────
 
 ALTER TABLE orders
@@ -162,3 +165,4 @@ CREATE INDEX IF NOT EXISTS idx_recipes_kitchen_id ON recipes(kitchen_id);
 CREATE INDEX IF NOT EXISTS idx_dishes_kitchen_id ON dishes(kitchen_id);
 CREATE INDEX IF NOT EXISTS idx_supplier_orders_kitchen_id ON supplier_orders(kitchen_id);
 CREATE INDEX IF NOT EXISTS idx_incidents_kitchen_id ON incidents(kitchen_id);
+CREATE INDEX IF NOT EXISTS idx_analytics_data_kitchen_id ON analytics_data(kitchen_id);

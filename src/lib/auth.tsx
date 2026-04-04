@@ -131,6 +131,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         router.replace('/recipes');
       }
+    } else if (user && (user.role === 'supplier' || user.role === 'courier')) {
+      // Supplier/courier should only access their own portal
+      const portal = user.role === 'supplier' ? '/supplier' : '/courier';
+      router.replace(portal);
     }
   }, [user, loading, pathname, router]);
 

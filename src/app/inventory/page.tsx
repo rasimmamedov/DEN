@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Package, AlertTriangle, TrendingDown, X, ShoppingCart, MapPin, Check } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { useAuth, canManageInventory } from '@/lib/auth';
 
 interface InventoryItem {
   id: string;
@@ -81,6 +82,7 @@ function getDaysLeft(item: InventoryItem): string {
 }
 
 export default function InventoryPage() {
+  const { user } = useAuth();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [supplierOrders, setSupplierOrders] = useState<SupplierOrder[]>([]);
   const [activeTab, setActiveTab] = useState<'stock' | 'orders'>('stock');
@@ -162,6 +164,14 @@ export default function InventoryPage() {
   };
 
   const isCritical = (value: number, threshold: number) => value <= threshold * 0.3 || value <= 1;
+
+  if (!user || !canManageInventory(user)) {
+    return (
+      <div className="p-8 text-center text-gray-500">
+        <p>Нет доступа. Только владелец и шеф-повар могут управлять складом.</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

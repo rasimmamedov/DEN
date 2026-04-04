@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { AlertTriangle, MessageSquare, X, Sparkles } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
 
 interface Incident {
   id: string;
@@ -67,6 +68,7 @@ function formatDate(dateStr: string) {
 
 
 export default function IncidentsPage() {
+  const { user } = useAuth();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
@@ -104,6 +106,14 @@ export default function IncidentsPage() {
       setLoading(false);
     }
   };
+
+  if (user?.role === 'supplier' || user?.role === 'courier') {
+    return (
+      <div className="p-8 text-center text-gray-500">
+        <p>Нет доступа.</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

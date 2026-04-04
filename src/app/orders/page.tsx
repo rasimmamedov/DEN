@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { ShoppingCart, Plus, Clock, ChevronRight, X, Check } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
 const ToastNotification = ({ message, type }: { message: string; type: 'success' | 'error' }) => (
   <div className={`fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-white text-sm font-medium transition-all ${type === 'success' ? 'bg-green-500' : 'bg-red-500'}`}>
     {message}
@@ -55,6 +56,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function OrdersPage() {
+  const { user } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -239,6 +241,14 @@ export default function OrdersPage() {
       minute: '2-digit',
     });
   };
+
+  if (user?.role === 'supplier' || user?.role === 'courier') {
+    return (
+      <div className="p-8 text-center text-gray-500">
+        <p>Нет доступа.</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

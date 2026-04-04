@@ -19,7 +19,7 @@ import {
   FileText,
   Building2,
 } from 'lucide-react';
-import { useAuth, canAccessAdmin, canAccessAnalytics, canManageTeam } from '@/lib/auth';
+import { useAuth, canAccessAdmin, canAccessAnalytics, canManageTeam, canManageInventory } from '@/lib/auth';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -80,6 +80,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             (item.path === '/analytics' || item.path === '/analytics/chef' || item.path === '/analytics/forecast') &&
             !canAccessAnalytics(user)
           ) return null;
+          // Hide inventory from cook
+          if (item.path === '/inventory' && !canManageInventory(user)) return null;
+          // Hide messages from cook
+          if (item.path === '/messages' && !(user?.role === 'owner' || user?.role === 'chef')) return null;
           const isActive =
             pathname === item.path || (pathname === '/' && item.path === '/onboarding');
           const Icon = item.icon;

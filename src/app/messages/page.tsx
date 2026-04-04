@@ -442,6 +442,14 @@ export default function MessagesPage() {
 
   /* ───── Render ───── */
 
+  if (!(user?.role === 'owner' || user?.role === 'chef')) {
+    return (
+      <div className="p-8 text-center text-gray-500">
+        <p>Нет доступа.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="-m-6 lg:-m-8 flex h-[calc(100vh-80px)] lg:h-[calc(100vh-0px)]">
       {/* ══════ Contact list ══════ */}
